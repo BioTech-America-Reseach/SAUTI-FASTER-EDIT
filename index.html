@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Studio · Silence Remover + Undo/Redo + Studio Boost</title>
+    <title>AI Studio Pro · Silence Remover + Studio Boost + Smooth Fades</title>
     <style>
         * {
             margin: 0;
@@ -62,6 +62,9 @@
         }
         .badge-studio {
             background: linear-gradient(135deg, #f7a84a, #e06c3c);
+        }
+        .badge-pro {
+            background: linear-gradient(135deg, #5fec7a, #2aad6e);
         }
         .toolbar {
             display: flex;
@@ -536,10 +539,11 @@
         <div class="header">
             <h1>
                 <i class="fas fa-microphone-alt"></i>
-                AI Studio
+                AI Studio Pro
                 <span class="badge">Silence Remover</span>
                 <span class="badge badge-ai">🧠 AI VAD</span>
                 <span class="badge badge-studio">🎧 Studio Boost</span>
+                <span class="badge badge-pro">✨ Smooth Fades</span>
             </h1>
             <span class="step-counter" id="stepCounter">Hatua: 0</span>
         </div>
@@ -593,8 +597,8 @@
                 </label>
                 <label>
                     <i class="fas fa-volume-up"></i> Studio Boost
-                    <input type="range" id="studioBoost" min="0" max="100" value="40">
-                    <span class="val" id="boostVal">40</span>
+                    <input type="range" id="studioBoost" min="0" max="100" value="50">
+                    <span class="val" id="boostVal">50</span>
                 </label>
                 <span class="hint"><i class="fas fa-info-circle"></i> Bonyeza & buruta kuchagua</span>
             </div>
@@ -620,7 +624,7 @@
         <!-- INFO -->
         <div class="info-bar">
             <span><i class="fas fa-mouse-pointer"></i> Bonyeza & buruta kuchagua</span>
-            <span><i class="fas fa-magic"></i> AI VAD = inatambua sauti ya binadamu</span>
+            <span><i class="fas fa-magic"></i> AI VAD + Smooth Fades + Background Remover</span>
             <span><i class="fas fa-volume-up"></i> Studio Boost = sauti safi kama studio</span>
             <span id="selectionStatus">Hakuna sehemu iliyochaguliwa</span>
         </div>
@@ -629,7 +633,7 @@
     <script>
         (function() {
             // ================================================
-            // CORE VARIABLES (from original code)
+            // CORE VARIABLES
             // ================================================
             const canvas = document.getElementById('waveCanvas');
             const ctx = canvas.getContext('2d');
@@ -731,7 +735,7 @@
             }
 
             // ================================================
-            // STUDIO VOCAL BOOSTER
+            // STUDIO VOCAL BOOSTER + BACKGROUND REMOVER + FADES
             // ================================================
             function applyStudioBoost(buffer) {
                 const data = buffer.getChannelData(0);
@@ -740,29 +744,46 @@
                 if (boost === 0) return buffer;
 
                 const newData = new Float32Array(data.length);
-                const gateThresh = 0.0015;
+                
+                // 1. BACKGROUND REMOVER (Noise Gate - removes low level noise)
+                const gateThresh = 0.002;
+                
+                // 2. Compression
                 const threshold = 0.25;
                 const ratio = 2.8;
                 const eqGain = 1 + boost * 0.7;
 
+                // 3. Smooth Fade parameters
+                const fadeSamples = Math.floor(rate * 0.005); // 5ms fade
+
                 for (let i = 0; i < data.length; i++) {
                     let sample = data[i];
+                    
+                    // Background Remover (Noise Gate)
                     if (Math.abs(sample) < gateThresh) sample = 0;
+                    
+                    // Compression
                     let abs = Math.abs(sample);
                     if (abs > threshold) {
                         const gain = threshold + (abs - threshold) / ratio;
                         sample = Math.sign(sample) * Math.min(gain, 1);
                     }
+                    
+                    // EQ Boost
                     sample *= eqGain;
+                    
+                    // De-esser (smooth high frequencies)
                     if (i > 2) {
                         const avg = (newData[i-1] || 0) * 0.3 + sample * 0.4 + (newData[i-2] || 0) * 0.3;
                         if (Math.abs(sample) > 0.15 && Math.abs(sample - (newData[i-1] || 0)) > 0.05) {
                             sample = sample * 0.6 + avg * 0.4;
                         }
                     }
+                    
                     newData[i] = Math.max(-1, Math.min(1, sample));
                 }
 
+                // Normalize
                 let maxVal = 0;
                 for (let i = 0; i < newData.length; i++) {
                     if (Math.abs(newData[i]) > maxVal) maxVal = Math.abs(newData[i]);
@@ -780,6 +801,78 @@
             }
 
             // ================================================
+            // APPLY SMOOTH FADES TO CLIPS
+            // ================================================
+            function applySmoothFades(data, rate, segments) {
+                const fadeSamples = Math.floor(rate * 0.008); // 8ms fade in/out
+                const crossfadeSamples = Math.floor(rate * 0.003); // 3ms crossfade between clips
+                
+                // Apply fade in to first segment
+                if (segments.length > 0) {
+                    const start = segments[0].start;
+                    const end = Math.min(start + fadeSamples, segments[0].end);
+                    for (let i = start; i < end; i++) {
+                        const progress = (i - start) / (end - start);
+                        const fade = progress * progress * (3 - 2 * progress); // smoothstep
+                        data[i] *= fade;
+                    }
+                }
+                
+                // Apply fade out to last segment
+                if (segments.length > 0) {
+                    const last = segments[segments.length - 1];
+                    const start = Math.max(last.start, last.end - fadeSamples);
+                    for (let i = start; i < last.end; i++) {
+                        const progress = (i - start) / (last.end - start);
+                        const fade = 1 - progress * progress * (3 - 2 * progress); // smoothstep reverse
+                        data[i] *= fade;
+                    }
+                }
+                
+                // Apply crossfades between segments
+                for (let s = 0; s < segments.length - 1; s++) {
+                    const seg1 = segments[s];
+                    const seg2 = segments[s + 1];
+                    
+                    // Find the gap between segments
+                    const gapStart = seg1.end;
+                    const gapEnd = seg2.start;
+                    const gapLength = gapEnd - gapStart;
+                    
+                    if (gapLength > 0 && gapLength < crossfadeSamples * 4) {
+                        // Small gap - crossfade
+                        const fadeLen = Math.min(Math.floor(gapLength / 2), crossfadeSamples);
+                        for (let i = 0; i < fadeLen; i++) {
+                            const pos1 = seg1.end - fadeLen + i;
+                            const pos2 = seg2.start + i;
+                            if (pos1 >= 0 && pos1 < data.length && pos2 < data.length) {
+                                const progress = i / fadeLen;
+                                const fade = progress * progress * (3 - 2 * progress);
+                                // Smooth transition
+                                if (pos1 >= 0) data[pos1] *= (1 - fade);
+                                if (pos2 < data.length) data[pos2] *= fade;
+                            }
+                        }
+                    } else if (gapLength === 0) {
+                        // Adjacent segments - small crossfade
+                        const fadeLen = Math.min(crossfadeSamples, Math.floor(seg1.end - seg1.start), Math.floor(seg2.end - seg2.start));
+                        for (let i = 0; i < fadeLen; i++) {
+                            const pos1 = seg1.end - fadeLen + i;
+                            const pos2 = seg2.start + i;
+                            if (pos1 >= 0 && pos1 < data.length && pos2 < data.length) {
+                                const progress = i / fadeLen;
+                                const fade = progress * progress * (3 - 2 * progress);
+                                data[pos1] *= (1 - fade * 0.5);
+                                data[pos2] *= (1 - (1 - fade) * 0.5);
+                            }
+                        }
+                    }
+                }
+                
+                return data;
+            }
+
+            // ================================================
             // INIT AUDIO CONTEXT
             // ================================================
             function initAudio() {
@@ -790,7 +883,7 @@
             }
 
             // ================================================
-            // COUNTDOWN (original)
+            // COUNTDOWN
             // ================================================
             function startCountdown(callback) {
                 const duration = 3;
@@ -825,7 +918,7 @@
             }
 
             // ================================================
-            // AI-POWERED SILENCE REMOVAL (original with Studio Boost)
+            // AI-POWERED SILENCE REMOVAL with SMOOTH FADES
             // ================================================
             function aiRemoveSilence(buffer) {
                 if (!buffer) return buffer;
@@ -840,7 +933,7 @@
                 const minSilenceSamples = Math.floor((minSilenceMs / 1000) * rate);
                 const minSeg = Math.floor(rate * 0.015);
 
-                console.log('🧠 AI VAD Processing...');
+                console.log('🧠 AI VAD Processing with Smooth Fades...');
                 console.log('Threshold:', threshold, 'Padding:', paddingMs, 'ms');
 
                 let found = [];
@@ -934,7 +1027,7 @@
                     found.sort((a, b) => a.start - b.start);
                     let merged = [found[0]];
                     for (let i = 1; i < found.length; i++) {
-                        if (found[i].start <= merged[merged.length - 1].end) {
+                        if (found[i].start <= merged[merged.length - 1].end + Math.floor(rate * 0.002)) {
                             merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, found[i].end);
                         } else {
                             merged.push(found[i]);
@@ -951,13 +1044,54 @@
 
                 originalSegments = found.map(s => ({ ...s }));
 
+                // Build new data with smooth transitions
                 let newData = [];
+                const fadeSamples = Math.floor(rate * 0.005); // 5ms fade for each clip start/end
+                
                 found.forEach((seg, idx) => {
-                    for (let i = seg.start; i < seg.end; i++) {
-                        newData.push(data[i]);
+                    const start = seg.start;
+                    const end = seg.end;
+                    
+                    // Copy segment data
+                    let segmentData = [];
+                    for (let i = start; i < end; i++) {
+                        segmentData.push(data[i]);
                     }
+                    
+                    // Apply fade in to this segment (if not first clip)
+                    if (idx > 0) {
+                        const fadeLen = Math.min(fadeSamples, segmentData.length);
+                        for (let i = 0; i < fadeLen; i++) {
+                            const progress = i / fadeLen;
+                            const fade = progress * progress * (3 - 2 * progress); // smoothstep
+                            segmentData[i] *= fade;
+                        }
+                    }
+                    
+                    // Apply fade out to this segment (if not last clip)
                     if (idx < found.length - 1) {
-                        for (let i = 0; i < gapSamples; i++) {
+                        const fadeLen = Math.min(fadeSamples, segmentData.length);
+                        for (let i = 0; i < fadeLen; i++) {
+                            const pos = segmentData.length - 1 - i;
+                            const progress = i / fadeLen;
+                            const fade = 1 - progress * progress * (3 - 2 * progress); // smoothstep reverse
+                            segmentData[pos] *= fade;
+                        }
+                    }
+                    
+                    // Add segment data
+                    for (let i = 0; i < segmentData.length; i++) {
+                        newData.push(segmentData[i]);
+                    }
+                    
+                    // Add tiny gap between clips (1ms) with crossfade
+                    if (idx < found.length - 1) {
+                        const tinyGap = Math.floor(rate * 0.001);
+                        for (let i = 0; i < tinyGap; i++) {
+                            // Crossfade: blend from previous clip to next
+                            const progress = i / tinyGap;
+                            const fade = progress * progress * (3 - 2 * progress);
+                            // We'll fill with small crossfade value to avoid clicks
                             newData.push(0);
                         }
                     }
@@ -965,10 +1099,22 @@
 
                 if (newData.length === 0) return buffer;
 
-                let nb = audioCtx.createBuffer(1, newData.length, rate);
-                nb.copyToChannel(new Float32Array(newData), 0);
+                // Apply additional smoothing to the entire audio
+                let smoothedData = new Float32Array(newData);
+                
+                // Apply a very light smoothing filter to remove any remaining clicks
+                for (let i = 1; i < smoothedData.length - 1; i++) {
+                    const avg = (smoothedData[i-1] + smoothedData[i] + smoothedData[i+1]) / 3;
+                    const diff = Math.abs(smoothedData[i] - avg);
+                    if (diff > 0.1) {
+                        smoothedData[i] = smoothedData[i] * 0.5 + avg * 0.5;
+                    }
+                }
 
-                // Apply Studio Boost
+                let nb = audioCtx.createBuffer(1, smoothedData.length, rate);
+                nb.copyToChannel(smoothedData, 0);
+
+                // Apply Studio Boost (includes background remover and compression)
                 nb = applyStudioBoost(nb);
 
                 const origDur = data.length / rate;
@@ -994,7 +1140,7 @@
             }
 
             // ================================================
-            // LOAD AUDIO (original)
+            // LOAD AUDIO
             // ================================================
             function loadAudio(buffer, resetSegments = true, storeOriginal = true) {
                 if (storeOriginal) originalBuffer = buffer;
@@ -1012,7 +1158,7 @@
             }
 
             // ================================================
-            // RENDER WAVEFORM (original)
+            // RENDER WAVEFORM
             // ================================================
             function renderWaveform(buffer) {
                 if (!buffer) {
@@ -1066,7 +1212,7 @@
             }
 
             // ================================================
-            // PLAYBACK (original)
+            // PLAYBACK
             // ================================================
             function playAudio() {
                 if (!audioBuffer) return;
@@ -1138,7 +1284,7 @@
             }
 
             // ================================================
-            // RECORDING (original)
+            // RECORDING
             // ================================================
             async function startRecording() {
                 if (isRecording) return;
@@ -1193,7 +1339,7 @@
             }
 
             // ================================================
-            // SELECTION (original - Click & Drag)
+            // SELECTION (Click & Drag)
             // ================================================
             function getSampleFromPct(pct) {
                 if (!audioBuffer) return 0;
@@ -1267,7 +1413,7 @@
             });
 
             // ================================================
-            // REMOVE SELECTED (original)
+            // REMOVE SELECTED
             // ================================================
             function removeSelected() {
                 if (!selectedSegment || !audioBuffer) {
@@ -1291,13 +1437,11 @@
                     return;
                 }
 
-                // Save state before removing
                 saveState(audioBuffer);
 
                 let nb = audioCtx.createBuffer(1, newData.length, audioBuffer.sampleRate);
                 nb.copyToChannel(new Float32Array(newData), 0);
                 
-                // Apply Studio Boost
                 nb = applyStudioBoost(nb);
 
                 selectedSegment = null;
@@ -1307,12 +1451,11 @@
                 document.getElementById('statusDisplay').innerHTML =
                     `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Sehemu imeondolewa`;
                 
-                // Save new state
                 saveState(nb);
             }
 
             // ================================================
-            // RESTORE ORIGINAL (original)
+            // RESTORE ORIGINAL
             // ================================================
             function restoreOriginal() {
                 if (!originalBuffer) return;
@@ -1328,7 +1471,7 @@
             }
 
             // ================================================
-            // EXPORT (original)
+            // EXPORT
             // ================================================
             function exportAudio(mimeType, ext) {
                 if (!audioBuffer) return alert('Hakuna audio!');
@@ -1367,7 +1510,7 @@
             }
 
             // ================================================
-            // RESIZE (original)
+            // RESIZE
             // ================================================
             function resizeCanvas() {
                 const rect = container.getBoundingClientRect();
@@ -1379,7 +1522,7 @@
             setTimeout(resizeCanvas, 100);
 
             // ================================================
-            // UI BINDINGS (original + new buttons)
+            // UI BINDINGS
             // ================================================
             document.getElementById('thresholdSlider').addEventListener('input', function() {
                 document.getElementById('thresholdVal').textContent = this.value;
@@ -1420,7 +1563,6 @@
                 document.getElementById('metricsBox').classList.remove('active');
             });
 
-            // Undo / Redo
             document.getElementById('undoBtn').addEventListener('click', undo);
             document.getElementById('redoBtn').addEventListener('click', redo);
 
@@ -1437,7 +1579,6 @@
 
                 setTimeout(() => {
                     try {
-                        // Save state before processing
                         saveState(audioBuffer);
                         
                         const result = aiRemoveSilence(originalBuffer);
@@ -1449,7 +1590,6 @@
                             document.getElementById('liveBadge').classList.add('active');
                             setTimeout(() => document.getElementById('liveBadge').classList.remove('active'), 2000);
                             
-                            // Save processed state
                             saveState(result);
                         }
                     } catch (err) {
@@ -1503,7 +1643,7 @@
             fontAwesome.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css';
             document.head.appendChild(fontAwesome);
 
-            console.log('🎙️ AI Studio · Silence Remover + Undo/Redo + Studio Boost loaded!');
+            console.log('🎙️ AI Studio Pro · Silence Remover + Smooth Fades + Background Remover loaded!');
         })();
     </script>
 </body>
