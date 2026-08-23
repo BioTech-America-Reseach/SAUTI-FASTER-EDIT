@@ -3,13 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Studio Pro · Silence Remover + Voice Enhance</title>
+    <title>Vocal Compressor Pro · Silence Killer + Undo/Redo</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             background: #0a0d14;
             font-family: 'Segoe UI', system-ui, sans-serif;
@@ -21,7 +17,7 @@
             align-items: center;
         }
         .container {
-            max-width: 1200px;
+            max-width: 1000px;
             width: 100%;
             background: #11171f;
             border-radius: 40px;
@@ -55,7 +51,7 @@
             letter-spacing: 1px;
             text-transform: uppercase;
         }
-        .badge-studio { background: linear-gradient(135deg, #f7a84a, #e06c3c); }
+        .badge-pro { background: linear-gradient(135deg, #f7a84a, #e06c3c); }
         .toolbar {
             display: flex;
             flex-wrap: wrap;
@@ -117,10 +113,8 @@
             height: 140px;
             background: #090d15;
             border-radius: 16px;
-            cursor: pointer;
             position: relative;
             overflow: hidden;
-            user-select: none;
         }
         #wave-container canvas { display: block; width: 100%; height: 100%; }
         .playhead {
@@ -134,16 +128,6 @@
             box-shadow: 0 0 16px #ffbb5eaa;
             z-index: 5;
             transition: left 0.05s linear;
-        }
-        .selection-box {
-            position: absolute;
-            top: 0;
-            height: 100%;
-            background: rgba(74,108,247,0.25);
-            border: 2px solid #4a6cf7;
-            pointer-events: none;
-            z-index: 4;
-            display: none;
         }
         .transport {
             display: flex;
@@ -222,22 +206,23 @@
         .actions button {
             background: #1f2838;
             border: 1px solid #32405a;
-            padding: 6px 16px;
+            padding: 8px 20px;
             border-radius: 40px;
             color: #cbd8ed;
-            font-weight: 500;
-            font-size: 0.75rem;
+            font-weight: 600;
+            font-size: 0.8rem;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
             cursor: pointer;
             transition: 0.2s;
         }
-        .actions button:hover { background: #2e3d57; color: #fff; }
+        .actions button:hover { background: #2e3d57; color: #fff; transform: scale(1.02); }
         .actions button.success { background: #1f8f5a; border-color: #2aad6e; color: #fff; }
         .actions button.danger { background: #8f2a2a; border-color: #c44a4a; color: #fff; }
         .actions button.warning { background: #c4902a; border-color: #e0aa3a; color: #fff; }
         .actions button.primary { background: #4a6cf7; border-color: #4a6cf7; color: #fff; }
+        .actions button.big { padding: 10px 32px; font-size: 1rem; }
         .info-bar {
             display: flex;
             gap: 12px;
@@ -316,22 +301,16 @@
             .countdown-number { font-size: 100px; }
             .metrics-box { grid-template-columns: 1fr 1fr; }
         }
-        .vu-meter {
-            width: 60px;
-            height: 6px;
-            background: #1a2533;
-            border-radius: 10px;
-            overflow: hidden;
+        .clip-indicator {
             display: inline-block;
-            margin-left: 8px;
+            background: #1f8f5a;
+            color: #fff;
+            padding: 2px 14px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 700;
         }
-        .vu-meter-fill {
-            height: 100%;
-            width: 0%;
-            background: linear-gradient(90deg, #5fec7a, #ffbb5e, #ff6b6b);
-            border-radius: 10px;
-            transition: width 0.05s;
-        }
+        .clip-indicator.waiting { background: #c4902a; }
     </style>
 </head>
 <body>
@@ -343,7 +322,7 @@
 
     <div class="container">
         <div class="header">
-            <h1><i class="fas fa-microphone-alt"></i> AI Studio Pro <span class="badge">Silence Remover</span><span class="badge badge-studio">🎧 Studio Voice</span></h1>
+            <h1><i class="fas fa-microphone-alt"></i> Vocal Compressor Pro <span class="badge">Silence Killer</span><span class="badge badge-pro">⚡ One Click Pro</span></h1>
             <span class="step-counter" id="stepCounter">Hatua: 0</span>
         </div>
 
@@ -351,13 +330,13 @@
             <button id="recordBtn" class="primary"><i class="fas fa-circle"></i> Rekodi</button>
             <button id="stopBtn" class="danger"><i class="fas fa-stop"></i> Simamisha</button>
             <div class="sep"></div>
-            <button id="uploadBtn"><i class="fas fa-upload"></i> Weka</button>
+            <button id="uploadBtn"><i class="fas fa-upload"></i> Weka Audio</button>
             <input type="file" id="fileInput" class="file-hidden" accept="audio/*">
-            <div class="sep"></div>
-            <button id="autoRemoveBtn" class="warning" style="font-weight:700;"><i class="fas fa-magic"></i> AI Remove Silence</button>
             <div class="sep"></div>
             <button id="undoBtn" class="undo"><i class="fas fa-undo"></i> Reudo</button>
             <button id="redoBtn" class="undo"><i class="fas fa-redo"></i> Redo</button>
+            <div class="sep"></div>
+            <button id="processBtn" class="success big" style="font-weight:700;background:#2aad6e;"><i class="fas fa-cut"></i> 🔪 KATA KIMYA & UNGANISHA</button>
             <span class="status-text" id="statusDisplay"><i class="fas fa-circle" style="color:#6c8cff;font-size:7px;"></i> Tayari</span>
         </div>
 
@@ -365,74 +344,72 @@
             <div id="wave-container">
                 <canvas id="waveCanvas"></canvas>
                 <div id="playhead" class="playhead" style="left:0%;"></div>
-                <div id="selectionBox" class="selection-box"></div>
             </div>
             <div class="transport">
                 <button id="playBtn" class="play-btn"><i class="fas fa-play"></i> Cheza</button>
                 <button id="pauseBtn"><i class="fas fa-pause"></i> Sits</button>
                 <span id="timeDisplay">00:00 / 00:00</span>
                 <span id="segmentInfo">Sehemu: 1</span>
-                <span style="display:flex;align-items:center;gap:4px;margin-left:auto;">
-                    <span style="font-size:0.6rem;color:#7a8fae;">Kiwango</span>
-                    <span class="vu-meter"><span class="vu-meter-fill" id="vuFill"></span></span>
+                <span style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+                    <span class="clip-indicator waiting" id="clipIndicator">⏳ Hajachakatwa</span>
                 </span>
             </div>
 
             <div class="controls">
-                <label>Unyeti <input type="range" id="thresholdSlider" min="1" max="100" value="5"><span class="val" id="thresholdVal">5</span></label>
-                <label>Gap ms <input type="range" id="gapSlider" min="0" max="100" value="0"><span class="val" id="gapVal">0</span></label>
-                <label>Padding ms <input type="range" id="paddingSlider" min="0" max="300" value="80"><span class="val" id="paddingVal">80</span></label>
-                <label>Studio Boost <input type="range" id="studioBoost" min="0" max="100" value="40"><span class="val" id="boostVal">40</span></label>
+                <label>Unyeti wa Kimya <input type="range" id="thresholdSlider" min="1" max="20" value="3"><span class="val" id="thresholdVal">3</span></label>
+                <label>Padding ms <input type="range" id="paddingSlider" min="0" max="100" value="20"><span class="val" id="paddingVal">20</span></label>
+                <label>Studio Boost <input type="range" id="studioBoost" min="0" max="100" value="50"><span class="val" id="boostVal">50</span></label>
             </div>
         </div>
 
         <div class="actions">
-            <button id="removeSelectedBtn" class="danger"><i class="fas fa-trash"></i> Remove Selected</button>
             <button id="exportBtn" class="success"><i class="fas fa-download"></i> Pakua MP3</button>
             <button id="exportWavBtn" class="success"><i class="fas fa-file-waveform"></i> Pakua WAV</button>
             <button id="clearBtn" class="danger"><i class="fas fa-trash-alt"></i> Safisha</button>
-            <button id="resetBtn"><i class="fas fa-undo-alt"></i> Rudisha</button>
         </div>
 
         <div class="metrics-box" id="metricsBox">
-            <div class="item"><div class="label">Awali</div><div class="value" id="metricOriginal">0s</div></div>
-            <div class="item"><div class="label">Iliyochakatwa</div><div class="value green" id="metricProcessed">0s</div></div>
-            <div class="item"><div class="label">Kimya Imeondolewa</div><div class="value red" id="metricRemoved">0s</div></div>
-            <div class="item"><div class="label">Asilimia</div><div class="value" id="metricPercent">0%</div></div>
+            <div class="item"><div class="label">Awali (pamoja na kimya)</div><div class="value" id="metricOriginal">0s</div></div>
+            <div class="item"><div class="label">Baada ya kukata kimya</div><div class="value green" id="metricProcessed">0s</div></div>
+            <div class="item"><div class="label">Kimya kimeondolewa</div><div class="value red" id="metricRemoved">0s</div></div>
+            <div class="item"><div class="label">Vocal clips zilizounganishwa</div><div class="value" id="metricClips">0</div></div>
         </div>
 
         <div class="info-bar">
-            <span><i class="fas fa-mouse-pointer"></i> Bonyeza & buruta kuchagua</span>
-            <span><i class="fas fa-magic"></i> AI VAD + Studio Voice Enhance</span>
-            <span id="selectionStatus">Hakuna sehemu iliyochaguliwa</span>
+            <span><i class="fas fa-cut"></i> Bonyeza "KATA KIMYA & UNGANISHA" - inaondoa kimya yote na kuunganisha sauti zote kuwa CLIP MOJA</span>
+            <span id="selectionStatus">✅ Tayari kuchakata</span>
         </div>
     </div>
 
     <script>
     (function(){
-        // ========== CORE ==========
         const canvas = document.getElementById('waveCanvas');
         const ctx = canvas.getContext('2d');
         const container = document.getElementById('wave-container');
         const playhead = document.getElementById('playhead');
-        const selectionBox = document.getElementById('selectionBox');
 
         let originalBuffer = null, audioBuffer = null, audioCtx = null, source = null;
         let isPlaying = false, startTime = 0, pauseOffset = 0, currentTime = 0, animId = null;
-        let isSelecting = false, selStart = 0, selEnd = 0, selectedSegment = null, isMouseDown = false;
         let recordedChunks = [], mediaRecorder = null, stream = null, isRecording = false;
-        let segments = [], gapsRemoved = false, originalSegments = [], isProcessing = false;
-        let history = [], historyIndex = -1;
+        let isProcessing = false;
+        let clipCount = 0;
+        
+        // HISTORY for Undo/Redo
+        let history = [];
+        let historyIndex = -1;
         const MAX_HISTORY = 30;
 
-        // ========== HISTORY ==========
+        // ========== HISTORY FUNCTIONS ==========
         function pushState(buffer) {
             if (!buffer) return;
-            // Remove future states if we are not at the end
+            // Clone buffer
+            const clone = audioCtx.createBuffer(1, buffer.length, buffer.sampleRate);
+            clone.copyToChannel(buffer.getChannelData(0), 0);
+            
             if (historyIndex < history.length - 1) {
                 history = history.slice(0, historyIndex + 1);
             }
-            history.push(buffer);
+            history.push(clone);
             if (history.length > MAX_HISTORY) history.shift();
             historyIndex = history.length - 1;
             updateStepCounter();
@@ -470,13 +447,40 @@
 
         function saveState(buffer) {
             if (!buffer) return;
-            // Clone buffer
+            if (!audioCtx) initAudio();
             const clone = audioCtx.createBuffer(1, buffer.length, buffer.sampleRate);
             clone.copyToChannel(buffer.getChannelData(0), 0);
             pushState(clone);
         }
 
-        // ========== STUDIO VOICE ENHANCEMENT ==========
+        // ========== INIT ==========
+        function initAudio() { if (!audioCtx) audioCtx = new(window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+
+        // ========== COUNTDOWN ==========
+        function startCountdown(callback) {
+            let count = 3;
+            const overlay = document.getElementById('countdownOverlay');
+            const numberEl = document.getElementById('countdownNumber');
+            const labelEl = document.getElementById('countdownLabel');
+            const barEl = document.getElementById('countdownBar');
+            overlay.classList.add('active');
+            function update() {
+                if (count > 0) {
+                    numberEl.textContent = count; numberEl.className = 'countdown-number';
+                    labelEl.textContent = count === 1 ? 'Sasa!' : 'Jitayarishe...';
+                    barEl.style.width = ((3-count)/3*100)+'%';
+                    count--;
+                    setTimeout(update, 800);
+                } else {
+                    numberEl.textContent = '🎤 START!'; numberEl.className = 'countdown-number start';
+                    labelEl.textContent = 'Anza kuongea...'; barEl.style.width = '100%';
+                    setTimeout(() => { overlay.classList.remove('active'); if (callback) callback(); }, 500);
+                }
+            }
+            update();
+        }
+
+        // ========== STUDIO VOICE ENHANCE ==========
         function applyStudioVoice(buffer) {
             const data = buffer.getChannelData(0);
             const rate = buffer.sampleRate;
@@ -484,47 +488,29 @@
             if (boost === 0) return buffer;
 
             const newData = new Float32Array(data.length);
-            
-            // 1. Noise gate (remove very low noise)
-            const gateThresh = 0.002;
-            // 2. Compression
-            const threshold = 0.3;
-            const ratio = 2.5;
-            // 3. EQ: boost mid frequencies (voice clarity)
-            const eqGain = 1 + boost * 0.6;
-            // 4. De-esser: reduce harsh 's' frequencies
+            const gateThresh = 0.0015;
+            const threshold = 0.25;
+            const ratio = 2.8;
+            const eqGain = 1 + boost * 0.7;
 
             for (let i = 0; i < data.length; i++) {
                 let sample = data[i];
-                
-                // Noise gate
                 if (Math.abs(sample) < gateThresh) sample = 0;
-                
-                // Compression
                 let abs = Math.abs(sample);
                 if (abs > threshold) {
                     const gain = threshold + (abs - threshold) / ratio;
                     sample = Math.sign(sample) * Math.min(gain, 1);
                 }
-                
-                // EQ boost (simple mid boost)
                 sample *= eqGain;
-                
-                // De-esser: reduce high frequencies around 6-8kHz (simplified)
-                // We'll apply a gentle low-pass smoothing for harsh sibilance
                 if (i > 2) {
                     const avg = (newData[i-1] || 0) * 0.3 + sample * 0.4 + (newData[i-2] || 0) * 0.3;
-                    // Only apply if it's a high-frequency sibilant (simplified by amplitude pattern)
-                    if (Math.abs(sample) > 0.2 && Math.abs(sample - (newData[i-1] || 0)) > 0.05) {
-                        sample = sample * 0.7 + avg * 0.3;
+                    if (Math.abs(sample) > 0.15 && Math.abs(sample - (newData[i-1] || 0)) > 0.05) {
+                        sample = sample * 0.6 + avg * 0.4;
                     }
                 }
-                
-                // Clamp
                 newData[i] = Math.max(-1, Math.min(1, sample));
             }
 
-            // Normalize to -1dB peak
             let maxVal = 0;
             for (let i = 0; i < newData.length; i++) {
                 if (Math.abs(newData[i]) > maxVal) maxVal = Math.abs(newData[i]);
@@ -541,118 +527,159 @@
             return nb;
         }
 
-        // ========== AI VAD (improved) ==========
-        function aiRemoveSilence(buffer) {
+        // ========== CORE: KATA KIMYA & UNGANISHA VOCAL ==========
+        function cutSilenceAndMerge(buffer) {
             if (!buffer) return buffer;
+            
             const data = buffer.getChannelData(0);
             const rate = buffer.sampleRate;
-            const threshold = parseFloat(document.getElementById('thresholdSlider').value) / 1000;
-            const gapMs = parseFloat(document.getElementById('gapSlider').value);
-            const gapSamples = Math.floor((gapMs/1000)*rate);
+            const threshold = parseFloat(document.getElementById('thresholdSlider').value) / 500;
             const paddingMs = parseFloat(document.getElementById('paddingSlider').value);
-            const paddingSamples = Math.floor((paddingMs/1000)*rate);
-            const minSeg = Math.floor(rate * 0.015);
-            const windowSize = Math.floor(rate * 0.025);
+            const paddingSamples = Math.floor((paddingMs/1000) * rate);
+            const windowSize = Math.floor(rate * 0.02);
+            const minSegmentSamples = Math.floor((15/1000) * rate);
 
-            let found = [];
-            let inSound = false, soundStart = 0, inSilence = false, silenceStart = 0;
+            console.log('🔪 KATA KIMYA... Threshold:', threshold);
+
+            // Find speech segments
+            let segments = [];
+            let inSpeech = false;
+            let speechStart = 0;
 
             for (let i = 0; i < data.length; i += Math.floor(windowSize/2)) {
                 const end = Math.min(i + windowSize, data.length);
                 const frame = data.slice(i, end);
                 const energy = Math.sqrt(frame.reduce((s,v) => s + v*v, 0) / frame.length);
+                
                 let zcr = 0;
                 for (let j = 1; j < frame.length; j++) {
                     if ((frame[j] > 0 && frame[j-1] < 0) || (frame[j] < 0 && frame[j-1] > 0)) zcr++;
                 }
                 zcr = zcr / frame.length;
-                const isSpeech = energy > threshold && zcr > 0.05 && zcr < 0.6;
+                
+                const isSpeech = energy > threshold && zcr > 0.04 && zcr < 0.65;
 
-                if (isSpeech && !inSound) {
-                    inSound = true;
-                    soundStart = Math.max(0, i - paddingSamples);
-                    inSilence = false;
-                } else if (!isSpeech && inSound && !inSilence) {
-                    inSilence = true;
-                    silenceStart = i;
-                } else if (isSpeech && inSound && inSilence) {
-                    const silenceLen = i - silenceStart;
-                    if (silenceLen >= Math.floor(rate * 0.03)) {
-                        if (silenceStart - soundStart > minSeg) {
-                            found.push({ start: soundStart, end: Math.min(data.length, silenceStart + paddingSamples) });
-                        }
-                        soundStart = Math.max(0, i - paddingSamples);
+                if (isSpeech && !inSpeech) {
+                    inSpeech = true;
+                    speechStart = Math.max(0, i - paddingSamples);
+                } else if (!isSpeech && inSpeech) {
+                    inSpeech = false;
+                    const speechEnd = Math.min(data.length, i + paddingSamples);
+                    if (speechEnd - speechStart > minSegmentSamples) {
+                        segments.push({ start: speechStart, end: speechEnd });
                     }
-                    inSilence = false;
                 }
             }
-            if (inSound) {
-                const endPos = inSilence ? silenceStart : data.length;
-                if (endPos - soundStart > minSeg) {
-                    found.push({ start: soundStart, end: Math.min(data.length, endPos + paddingSamples) });
+            if (inSpeech) {
+                const endPos = Math.min(data.length, data.length + paddingSamples);
+                if (endPos - speechStart > minSegmentSamples) {
+                    segments.push({ start: speechStart, end: endPos });
                 }
             }
-            if (found.length === 0) found.push({ start: 0, end: data.length });
 
-            // Merge overlapping
-            found.sort((a,b) => a.start - b.start);
-            let merged = [found[0]];
-            for (let i = 1; i < found.length; i++) {
-                if (found[i].start <= merged[merged.length-1].end) {
-                    merged[merged.length-1].end = Math.max(merged[merged.length-1].end, found[i].end);
-                } else merged.push(found[i]);
+            // If no segments found, use aggressive low threshold
+            if (segments.length === 0) {
+                console.log('⚠️ Hakuna segments, tumia aggressive detection...');
+                const lowThresh = threshold * 0.2;
+                inSpeech = false;
+                speechStart = 0;
+                for (let i = 0; i < data.length; i += Math.floor(windowSize/2)) {
+                    const end = Math.min(i + windowSize, data.length);
+                    const frame = data.slice(i, end);
+                    const energy = Math.sqrt(frame.reduce((s,v) => s + v*v, 0) / frame.length);
+                    if (energy > lowThresh && !inSpeech) {
+                        inSpeech = true;
+                        speechStart = Math.max(0, i - paddingSamples);
+                    } else if (energy <= lowThresh && inSpeech) {
+                        inSpeech = false;
+                        const speechEnd = Math.min(data.length, i + paddingSamples);
+                        if (speechEnd - speechStart > minSegmentSamples) {
+                            segments.push({ start: speechStart, end: speechEnd });
+                        }
+                    }
+                }
+                if (inSpeech && data.length - speechStart > minSegmentSamples) {
+                    segments.push({ start: speechStart, end: data.length });
+                }
             }
-            found = merged;
 
-            originalSegments = found.map(s => ({...s}));
+            if (segments.length === 0) {
+                console.log('⚠️ Hakuna sauti iliyopatikana, weka audio yote.');
+                segments.push({ start: 0, end: data.length });
+            }
 
+            // Merge overlapping segments
+            segments.sort((a,b) => a.start - b.start);
+            let merged = [segments[0]];
+            for (let i = 1; i < segments.length; i++) {
+                if (segments[i].start <= merged[merged.length-1].end + Math.floor(rate * 0.005)) {
+                    merged[merged.length-1].end = Math.max(merged[merged.length-1].end, segments[i].end);
+                } else {
+                    merged.push(segments[i]);
+                }
+            }
+
+            console.log('✅ Segments zilizopatikana:', merged.length);
+
+            // Build new audio: merge all vocal clips into ONE continuous clip
             let newData = [];
-            found.forEach((seg, idx) => {
-                for (let i = seg.start; i < seg.end; i++) newData.push(data[i]);
-                if (idx < found.length - 1) {
-                    for (let i = 0; i < gapSamples; i++) newData.push(0);
+            for (let seg of merged) {
+                for (let i = seg.start; i < seg.end; i++) {
+                    newData.push(data[i]);
                 }
-            });
-            if (newData.length === 0) return buffer;
+                // Add tiny gap (1ms) between clips for smooth transition
+                if (seg !== merged[merged.length-1]) {
+                    const tinyGap = Math.floor(rate * 0.001);
+                    for (let i = 0; i < tinyGap; i++) {
+                        newData.push(0);
+                    }
+                }
+            }
 
+            if (newData.length === 0) {
+                console.log('❌ Hakuna data, return original.');
+                return buffer;
+            }
+
+            // Create new buffer
             let nb = audioCtx.createBuffer(1, newData.length, rate);
             nb.copyToChannel(new Float32Array(newData), 0);
 
-            // Apply Studio Voice Enhancement
+            // Apply studio voice enhancement
             nb = applyStudioVoice(nb);
 
+            // Calculate metrics
             const origDur = data.length / rate;
             const procDur = newData.length / rate;
-            metrics = {
-                original: origDur,
-                processed: procDur,
-                removed: origDur - procDur,
-                removedPercent: ((origDur - procDur)/origDur*100),
-                segments: found.length
-            };
-            document.getElementById('metricOriginal').textContent = origDur.toFixed(2)+'s';
-            document.getElementById('metricProcessed').textContent = procDur.toFixed(2)+'s';
-            document.getElementById('metricRemoved').textContent = (origDur-procDur).toFixed(2)+'s';
-            document.getElementById('metricPercent').textContent = ((origDur-procDur)/origDur*100).toFixed(1)+'%';
+            clipCount = merged.length;
+
+            document.getElementById('metricOriginal').textContent = origDur.toFixed(2) + 's';
+            document.getElementById('metricProcessed').textContent = procDur.toFixed(2) + 's';
+            document.getElementById('metricRemoved').textContent = (origDur - procDur).toFixed(2) + 's';
+            document.getElementById('metricClips').textContent = clipCount;
             document.getElementById('metricsBox').classList.add('active');
+
+            document.getElementById('clipIndicator').textContent = '✅ Imekatwa & Kuunganishwa!';
+            document.getElementById('clipIndicator').className = 'clip-indicator';
 
             return nb;
         }
 
-        // ========== LOAD ==========
-        function loadAudio(buffer, resetSegments=true, storeOriginal=true) {
+        // ========== LOAD AUDIO ==========
+        function loadAudio(buffer, storeOriginal = true) {
             if (storeOriginal) originalBuffer = buffer;
             audioBuffer = buffer;
-            if (resetSegments) segments = buffer ? [{ start:0, end:buffer.length }] : [];
             renderWaveform(buffer);
             updateTimeDisplay();
             document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Imepakiwa`;
             pauseOffset = 0; currentTime = 0;
             if (isPlaying) stopPlayback();
-            document.getElementById('segmentInfo').textContent = `Sehemu: ${segments.length}`;
-            updateSelectionStatus();
+            document.getElementById('segmentInfo').textContent = `Sehemu: ${audioBuffer ? 1 : 0}`;
+            document.getElementById('clipIndicator').className = 'clip-indicator waiting';
+            document.getElementById('clipIndicator').textContent = '⏳ Hajachakatwa';
         }
 
+        // ========== RENDER WAVEFORM ==========
         function renderWaveform(buffer) {
             if (!buffer) { ctx.clearRect(0,0,canvas.width,canvas.height); return; }
             const data = buffer.getChannelData(0);
@@ -661,21 +688,17 @@
             ctx.fillStyle = '#0c1119';
             ctx.fillRect(0,0,canvas.width,canvas.height);
 
-            if (gapsRemoved && originalSegments.length > 1 && originalBuffer) {
+            // Show where silence was removed (if processed)
+            if (originalBuffer && audioBuffer && audioBuffer.length < originalBuffer.length) {
                 const orig = originalBuffer.getChannelData(0);
-                for (let i = 1; i < originalSegments.length; i++) {
-                    const gs = originalSegments[i-1].end;
-                    const ge = originalSegments[i].start;
-                    if (ge > gs) {
-                        const x1 = (gs/orig.length)*canvas.width;
-                        const x2 = (ge/orig.length)*canvas.width;
-                        ctx.fillStyle = 'rgba(255,0,0,0.3)';
-                        ctx.fillRect(x1, 0, x2-x1, canvas.height);
-                        ctx.fillStyle = 'rgba(255,80,80,0.6)';
-                        ctx.font = '9px Arial';
-                        ctx.textAlign = 'center';
-                        ctx.fillText('✕ KIMYA', (x1+x2)/2, canvas.height/2+2);
-                    }
+                const removed = orig.length - audioBuffer.length;
+                if (removed > 1000) {
+                    ctx.fillStyle = 'rgba(255,0,0,0.15)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = 'rgba(255,80,80,0.4)';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`✕ ${(removed/orig.length*100).toFixed(0)}% KIMYA IMEONDOKA`, canvas.width/2, 30);
                 }
             }
 
@@ -697,7 +720,11 @@
                 ctx.lineTo(i, canvas.height/2 - (min*amp*canvas.height/2));
             }
             ctx.stroke();
-            document.getElementById('segmentInfo').textContent = `Sehemu: ${segments.length}`;
+
+            ctx.fillStyle = '#5fec7a';
+            ctx.font = '11px Arial';
+            ctx.textAlign = 'right';
+            ctx.fillText(`🎤 ${clipCount || 1} clips merged`, canvas.width-10, 20);
         }
 
         // ========== PLAYBACK ==========
@@ -744,16 +771,6 @@
             currentTime = Math.min(elapsed, duration);
             playhead.style.left = (currentTime/duration*100)+'%';
             updateTimeDisplay();
-            // VU meter animation
-            if (audioBuffer) {
-                const data = audioBuffer.getChannelData(0);
-                const idx = Math.floor((currentTime/audioBuffer.duration)*data.length);
-                const win = Math.min(1000, data.length - idx);
-                let sum = 0;
-                for (let i=0; i<win && i+idx<data.length; i++) sum += Math.abs(data[idx+i]);
-                const level = Math.min(100, sum/win * 200);
-                document.getElementById('vuFill').style.width = level + '%';
-            }
             if (currentTime >= duration) { stopPlayback(); return; }
             animId = requestAnimationFrame(updatePlayhead);
         }
@@ -767,80 +784,7 @@
             return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
         }
 
-        function initAudio() { if (!audioCtx) audioCtx = new(window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
-
-        // ========== SELECTION ==========
-        function getSampleFromPct(pct) { if (!audioBuffer) return 0; return Math.floor((pct/100)*audioBuffer.length); }
-        function updateSelectionDisplay() {
-            if (!selectedSegment || !audioBuffer) { selectionBox.style.display='none'; document.getElementById('selectionStatus').textContent='Hakuna sehemu iliyochaguliwa'; return; }
-            const sp = (selectedSegment.start/audioBuffer.length)*100, ep = (selectedSegment.end/audioBuffer.length)*100;
-            selectionBox.style.display='block';
-            selectionBox.style.left = Math.min(sp,ep)+'%';
-            selectionBox.style.width = Math.abs(ep-sp)+'%';
-            const dur = (selectedSegment.end - selectedSegment.start)/audioBuffer.sampleRate;
-            document.getElementById('selectionStatus').textContent = `✅ Sehemu: ${(dur*1000).toFixed(0)}ms`;
-        }
-        function updateSelectionStatus() {
-            if (selectedSegment) updateSelectionDisplay();
-            else { selectionBox.style.display='none'; document.getElementById('selectionStatus').textContent='Hakuna sehemu iliyochaguliwa'; }
-        }
-
-        container.addEventListener('mousedown', (e) => {
-            if (!audioBuffer || isProcessing) return;
-            const rect = container.getBoundingClientRect();
-            const pct = Math.max(0, Math.min(100, ((e.clientX-rect.left)/rect.width)*100));
-            isMouseDown = true; selStart = pct; selEnd = pct; isSelecting = true;
-            selectedSegment = { start: getSampleFromPct(pct), end: getSampleFromPct(pct) };
-            updateSelectionDisplay();
-        });
-        container.addEventListener('mousemove', (e) => {
-            if (!isMouseDown || !isSelecting || !audioBuffer || isProcessing) return;
-            const rect = container.getBoundingClientRect();
-            const pct = Math.max(0, Math.min(100, ((e.clientX-rect.left)/rect.width)*100));
-            selEnd = pct;
-            const sp = Math.min(selStart,selEnd), ep = Math.max(selStart,selEnd);
-            selectedSegment = { start: getSampleFromPct(sp), end: getSampleFromPct(ep) };
-            updateSelectionDisplay();
-        });
-        document.addEventListener('mouseup', () => {
-            if (isMouseDown && isSelecting && selectedSegment) {
-                if (selectedSegment.end - selectedSegment.start < 100) {
-                    selectedSegment = null; selectionBox.style.display='none';
-                    document.getElementById('selectionStatus').textContent='Hakuna sehemu iliyochaguliwa';
-                } else updateSelectionDisplay();
-            }
-            isMouseDown = false; isSelecting = false;
-        });
-
-        // ========== ACTIONS ==========
-        function removeSelected() {
-            if (!selectedSegment || !audioBuffer) { alert('Kwanza chagua sehemu kwa kubonyeza na kuburuta kwenye waveform.'); return; }
-            const data = audioBuffer.getChannelData(0);
-            let newData = [];
-            const s = selectedSegment.start, e = selectedSegment.end;
-            for (let i=0; i<data.length; i++) { if (i<s || i>=e) newData.push(data[i]); }
-            if (newData.length === 0) { alert('Hakuna sehemu iliyobaki!'); return; }
-            let nb = audioCtx.createBuffer(1, newData.length, audioBuffer.sampleRate);
-            nb.copyToChannel(new Float32Array(newData), 0);
-            nb = applyStudioVoice(nb);
-            selectedSegment = null; selectionBox.style.display='none';
-            document.getElementById('selectionStatus').textContent='Hakuna sehemu iliyochaguliwa';
-            saveState(audioBuffer);
-            loadAudio(nb, false);
-            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Sehemu imeondolewa`;
-        }
-
-        function restoreOriginal() {
-            if (!originalBuffer) return;
-            saveState(audioBuffer);
-            audioBuffer = originalBuffer;
-            segments = [{ start:0, end:audioBuffer.length }];
-            gapsRemoved = false; originalSegments = [];
-            loadAudio(audioBuffer, false);
-            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Imerejeshwa`;
-            document.getElementById('metricsBox').classList.remove('active');
-        }
-
+        // ========== EXPORT ==========
         function exportAudio(mimeType, ext) {
             if (!audioBuffer) return alert('Hakuna audio!');
             const data = audioBuffer.getChannelData(0);
@@ -848,7 +792,7 @@
             const blob = new Blob([wav], { type: mimeType });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url; a.download = `sauti_processed.${ext}`; a.click();
+            a.href = url; a.download = `vocal_compressed.${ext}`; a.click();
             URL.revokeObjectURL(url);
         }
         function encodeWAV(samples, rate) {
@@ -864,29 +808,6 @@
         }
 
         // ========== RECORDING ==========
-        function startCountdown(callback) {
-            let count = 3;
-            const overlay = document.getElementById('countdownOverlay');
-            const numberEl = document.getElementById('countdownNumber');
-            const labelEl = document.getElementById('countdownLabel');
-            const barEl = document.getElementById('countdownBar');
-            overlay.classList.add('active');
-            function update() {
-                if (count > 0) {
-                    numberEl.textContent = count; numberEl.className = 'countdown-number';
-                    labelEl.textContent = count === 1 ? 'Sasa!' : 'Jitayarishe...';
-                    barEl.style.width = ((3-count)/3*100)+'%';
-                    count--;
-                    setTimeout(update, 800);
-                } else {
-                    numberEl.textContent = '🎤 START!'; numberEl.className = 'countdown-number start';
-                    labelEl.textContent = 'Anza kuongea...'; barEl.style.width = '100%';
-                    setTimeout(() => { overlay.classList.remove('active'); if (callback) callback(); }, 500);
-                }
-            }
-            update();
-        }
-
         async function startRecording() {
             if (isRecording) return;
             if (isProcessing) { alert('Tafadhali subiri processing ikamilike.'); return; }
@@ -903,13 +824,13 @@
                             const ab = ev.target.result;
                             initAudio();
                             let buf = await audioCtx.decodeAudioData(ab);
-                            buf = applyStudioVoice(buf);
-                            gapsRemoved = false; originalSegments = [];
-                            saveState(buf);
+                            originalBuffer = buf;
                             loadAudio(buf);
-                            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Imerekodiwa + Studio Voice`;
+                            saveState(buf);
+                            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> Imerekodiwa`;
                             isRecording = false;
                             document.getElementById('recordBtn').style.background = '#4a6cf7';
+                            document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i> Rekodi';
                         };
                         reader.readAsArrayBuffer(blob);
                     };
@@ -917,6 +838,7 @@
                     isRecording = true;
                     document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-circle" style="color:#ff5e5e;"></i> Inarekodi...`;
                     document.getElementById('recordBtn').style.background = '#c44';
+                    document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i> Rekodi...';
                 } catch(e) { alert('Hitilafu: Ruhusu kipaza sauti.'); isRecording = false; }
             });
         }
@@ -925,8 +847,50 @@
                 mediaRecorder.stop();
                 stream.getTracks().forEach(t => t.stop());
                 document.getElementById('recordBtn').style.background = '#4a6cf7';
+                document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i> Rekodi';
                 isRecording = false;
             }
+        }
+
+        // ========== PROCESS: KATA KIMYA & UNGANISHA ==========
+        function processAudio() {
+            if (!originalBuffer && !audioBuffer) {
+                alert('Kwanza rekodi au upload audio!');
+                return;
+            }
+            if (isProcessing) return;
+            isProcessing = true;
+            document.getElementById('processBtn').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Inachakata...';
+            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-circle" style="color:#ffbb5e;"></i> Inakata kimya...`;
+
+            setTimeout(() => {
+                try {
+                    const inputBuffer = originalBuffer || audioBuffer;
+                    // Save current state before processing
+                    saveState(audioBuffer);
+                    
+                    const result = cutSilenceAndMerge(inputBuffer);
+                    if (result) {
+                        if (!originalBuffer) originalBuffer = inputBuffer;
+                        audioBuffer = result;
+                        renderWaveform(result);
+                        updateTimeDisplay();
+                        document.getElementById('statusDisplay').innerHTML = 
+                            `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> ✅ Kimya imekatwa! Vocal clips ${clipCount} zimeunganishwa!`;
+                        document.getElementById('segmentInfo').textContent = `Sehemu: 1 (Clip moja)`;
+                        // Save processed state
+                        saveState(result);
+                        // Play the result
+                        stopPlayback();
+                        setTimeout(() => playAudio(), 300);
+                    }
+                } catch(err) {
+                    console.error(err);
+                    document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-exclamation-circle" style="color:#ff6b6b;"></i> Hitilafu: ${err.message}`;
+                }
+                isProcessing = false;
+                document.getElementById('processBtn').innerHTML = '<i class="fas fa-cut"></i> 🔪 KATA KIMYA & UNGANISHA';
+            }, 100);
         }
 
         // ========== RESIZE ==========
@@ -939,12 +903,20 @@
         setTimeout(resizeCanvas, 100);
 
         // ========== UI BINDINGS ==========
-        document.getElementById('thresholdSlider').addEventListener('input', function() { document.getElementById('thresholdVal').textContent = this.value; });
-        document.getElementById('gapSlider').addEventListener('input', function() { document.getElementById('gapVal').textContent = this.value; });
-        document.getElementById('paddingSlider').addEventListener('input', function() { document.getElementById('paddingVal').textContent = this.value; });
-        document.getElementById('studioBoost').addEventListener('input', function() { document.getElementById('boostVal').textContent = this.value; });
+        document.getElementById('thresholdSlider').addEventListener('input', function() {
+            document.getElementById('thresholdVal').textContent = this.value;
+        });
+        document.getElementById('paddingSlider').addEventListener('input', function() {
+            document.getElementById('paddingVal').textContent = this.value;
+        });
+        document.getElementById('studioBoost').addEventListener('input', function() {
+            document.getElementById('boostVal').textContent = this.value;
+        });
 
-        document.getElementById('recordBtn').addEventListener('click', () => { if (!mediaRecorder || mediaRecorder.state !== 'recording') startRecording(); else stopRecording(); });
+        document.getElementById('recordBtn').addEventListener('click', () => {
+            if (!mediaRecorder || mediaRecorder.state !== 'recording') startRecording();
+            else stopRecording();
+        });
         document.getElementById('stopBtn').addEventListener('click', stopRecording);
         document.getElementById('playBtn').addEventListener('click', () => { if (isPlaying) pausePlayback(); else playAudio(); });
         document.getElementById('pauseBtn').addEventListener('click', pausePlayback);
@@ -954,59 +926,34 @@
             if (!file) return;
             const ab = await file.arrayBuffer();
             initAudio();
-            let buf = await audioCtx.decodeAudioData(ab);
-            buf = applyStudioVoice(buf);
-            gapsRemoved = false; originalSegments = [];
-            saveState(buf);
+            const buf = await audioCtx.decodeAudioData(ab);
+            originalBuffer = buf;
             loadAudio(buf);
+            saveState(buf);
             document.getElementById('metricsBox').classList.remove('active');
-        });
-
-        document.getElementById('autoRemoveBtn').addEventListener('click', () => {
-            if (!originalBuffer) { alert('Kwanza weka audio! Rekodi au upload.'); return; }
-            if (isProcessing) return;
-            isProcessing = true;
-            document.getElementById('autoRemoveBtn').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Inachakata...';
-            document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-circle" style="color:#ffbb5e;"></i> AI inachakata...`;
-            setTimeout(() => {
-                try {
-                    const result = aiRemoveSilence(originalBuffer);
-                    if (result) {
-                        saveState(audioBuffer);
-                        loadAudio(result, false);
-                        const count = originalSegments.length;
-                        document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-check-circle" style="color:#5fba7a;"></i> ✅ AI VAD: Vipande ${count} vimeunganishwa!`;
-                    }
-                } catch(err) {
-                    console.error(err);
-                    document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-exclamation-circle" style="color:#ff6b6b;"></i> Hitilafu: ${err.message}`;
-                }
-                isProcessing = false;
-                document.getElementById('autoRemoveBtn').innerHTML = '<i class="fas fa-magic"></i> AI Remove Silence';
-            }, 100);
         });
 
         document.getElementById('undoBtn').addEventListener('click', undo);
         document.getElementById('redoBtn').addEventListener('click', redo);
-        document.getElementById('resetBtn').addEventListener('click', restoreOriginal);
-        document.getElementById('removeSelectedBtn').addEventListener('click', removeSelected);
+        document.getElementById('processBtn').addEventListener('click', processAudio);
+
         document.getElementById('exportBtn').addEventListener('click', () => exportAudio('audio/mpeg', 'mp3'));
         document.getElementById('exportWavBtn').addEventListener('click', () => exportAudio('audio/wav', 'wav'));
 
         document.getElementById('clearBtn').addEventListener('click', () => {
-            originalBuffer = null; audioBuffer = null; segments = [];
-            selectedSegment = null; gapsRemoved = false; originalSegments = [];
+            originalBuffer = null; audioBuffer = null;
             isProcessing = false; stopPlayback();
             ctx.clearRect(0,0,canvas.width,canvas.height);
             document.getElementById('statusDisplay').innerHTML = `<i class="fas fa-circle" style="color:#6c8cff;"></i> Tayari`;
             document.getElementById('timeDisplay').textContent = '00:00 / 00:00';
             document.getElementById('segmentInfo').textContent = 'Sehemu: 0';
-            selectionBox.style.display = 'none';
-            document.getElementById('selectionStatus').textContent = 'Hakuna sehemu iliyochaguliwa';
             document.getElementById('metricsBox').classList.remove('active');
-            document.getElementById('autoRemoveBtn').innerHTML = '<i class="fas fa-magic"></i> AI Remove Silence';
+            document.getElementById('clipIndicator').className = 'clip-indicator waiting';
+            document.getElementById('clipIndicator').textContent = '⏳ Hajachakatwa';
+            document.getElementById('processBtn').innerHTML = '<i class="fas fa-cut"></i> 🔪 KATA KIMYA & UNGANISHA';
+            document.getElementById('recordBtn').style.background = '#4a6cf7';
+            document.getElementById('recordBtn').innerHTML = '<i class="fas fa-circle"></i> Rekodi';
             history = []; historyIndex = -1; updateStepCounter();
-            document.getElementById('vuFill').style.width = '0%';
         });
 
         const fontAwesome = document.createElement('link');
@@ -1014,7 +961,7 @@
         fontAwesome.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css';
         document.head.appendChild(fontAwesome);
 
-        console.log('🎙️ AI Studio Pro · Silence Remover + Studio Voice + Undo/Redo loaded!');
+        console.log('🎙️ Vocal Compressor Pro · Silence Killer + Undo/Redo loaded!');
     })();
     </script>
 </body>
